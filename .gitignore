@@ -1,0 +1,31 @@
+# PeopleScope — Root .gitignore
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.turbo/
+
+# Environment — NEVER commit real credentials
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/settings.json
+.idea/
+*.suo
+
+# Test coverage
+coverage/

@@ -1,0 +1,781 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// PeopleScope — Prisma Schema
+//
+// Architecture constraint:
+//   The DATABASE_URL environment variable is the ONLY thing that changes
+//   when switching between local PostgreSQL and any cloud provider (Neon,
+//   Supabase, Railway, AWS RDS, etc.).  No application code changes required.
+//
+// Models in this file (Phase 1):
+//   - User             → authenticated users of the extension
+//   - Company          → cached company records (Apollo + other providers)
+//   - Contact          → cached contacts at a company
+//   - Favorite         → a user's saved contacts
+//   - UserPreference   → per-user settings (theme, filters, sidebar config)
+//
+// All models follow these conventions:
+//   - UUID primary keys (prevent enumeration attacks, allow offline generation)
+//   - snake_case column names map to camelCase Prisma fields
+//   - createdAt / updatedAt on every model
+//   - deletedAt (soft delete) on user-facing models — we NEVER hard-delete data
+//   - JSONB fields (Json type) for flexible provider-specific payloads
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+  // Output path is the default node_modules/@prisma/client.
+  // This means `prisma generate` must be run after every schema change.
+}
+
+datasource db {
+  provider = "postgresql"
+  // Sourced exclusively from the DATABASE_URL environment variable.
+  // Change this string to point to any PostgreSQL instance (local or cloud).
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The authentication provider used to create this account.
+enum AuthProvider {
+  GOOGLE
+  EMAIL
+}
+
+/// The subscription plan tier for a user.
+enum UserPlan {
+  FREE
+  PRO
+  TEAM
+  ENTERPRISE
+}
+
+/// The authorization role for a user.
+enum Role {
+  USER
+  ADMIN
+}
+
+/// Normalized seniority classification applied to contacts.
+/// Ordered from highest to lowest authority for sorting.
+enum Seniority {
+  C_SUITE   // CEO, CTO, CFO, COO, CMO, CPO, Founder
+  VP        // VP, SVP, EVP, Head of, Global Head of
+  DIRECTOR  // Director, Managing Director, Associate Director
+  MANAGER   // Manager, Team Lead, Group Manager
+  SENIOR    // Senior, Staff, Principal, Architect
+  MID       // No explicit seniority qualifier
+  ENTRY     // Junior, Associate, Intern, Analyst
+}
+
+/// Normalized employment status for a contact at a company.
+enum EmploymentStatus {
+  ACTIVE    // Currently works here
+  DEPARTED  // Has left the company (detected via provider refresh)
+  UNKNOWN   // Status not confirmed
+}
+
+/// The data provider that was the source of a company or contact record.
+enum DataProvider {
+  APOLLO
+  CLEARBIT
+  HUNTER
+  PEOPLEDATALABS
+  MANUAL // manually created for testing
+}
+
+/// The sidebar theme preference.
+enum Theme {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+/// The sidebar position preference.
+enum SidebarPosition {
+  LEFT
+  RIGHT
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: User
+//
+// Represents an authenticated user of the PeopleScope Chrome Extension.
+//
+// Design decisions:
+//   - password is nullable because Google OAuth users never set a password.
+//   - googleId is nullable because email/password users don't have one.
+//   - plan is stored directly for fast authorization checks (not via JOIN).
+//   - stripeCustomerId enables future billing integration without schema changes.
+//   - emailVerified controls access to Apollo lookups (unverified = restricted).
+// ─────────────────────────────────────────────────────────────────────────────
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  email     String   @unique @db.VarChar(320)
+  password  String?  @db.VarChar(255) // bcrypt hash; NULL for OAuth-only users
+  fullName  String   @db.VarChar(255) @map("full_name")
+  avatarUrl String?  @db.VarChar(2048) @map("avatar_url")
+
+  // Authentication
+  authProvider    AuthProvider @default(EMAIL) @map("auth_provider")
+  googleId        String?      @unique @db.VarChar(255) @map("google_id")
+  emailVerified   Boolean      @default(false) @map("email_verified")
+  emailVerifiedAt DateTime?    @map("email_verified_at")
+
+  // Profile — used by AI features to personalize generated outreach
+  jobTitle     String? @db.VarChar(255) @map("job_title")
+  companyName  String? @db.VarChar(255) @map("company_name")
+  linkedinUrl  String? @db.VarChar(2048) @map("linkedin_url")
+  timezone     String  @default("UTC") @db.VarChar(100)
+  language     String  @default("en") @db.VarChar(10)
+  industry     String? @db.VarChar(100)
+
+  // Subscription — plan stored here for O(1) authorization checks
+  plan           UserPlan  @default(FREE)
+  planExpiresAt  DateTime? @map("plan_expires_at")
+  stripeCustomerId String? @unique @db.VarChar(255) @map("stripe_customer_id")
+  lookupsLimit     Int       @default(5) @map("lookups_limit")
+  lookupsRemaining Int       @default(5) @map("lookups_remaining")
+
+  // Account state
+  isActive    Boolean   @default(true) @map("is_active")
+  lastLoginAt DateTime? @map("last_login_at")
+  lastIpAddress String?   @db.VarChar(45) @map("last_ip_address")
+  role        Role      @default(USER)
+
+  // Timestamps — present on every model
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at") // soft delete — NEVER hard delete users
+
+  // Relations
+  favorites          Favorite[]
+  preferences        UserPreference?
+  subscriptions      Subscription[]
+  payments           Payment[]
+  invoices           Invoice[]
+  auditLogs          AuditLog[]
+  couponRedemptions  CouponRedemption[]
+  supportQueries     SupportQuery[]
+
+  @@index([email])
+  @@index([googleId])
+  @@index([stripeCustomerId])
+  @@index([plan])
+  @@index([deletedAt]) // filter out soft-deleted users efficiently
+  @@index([lastIpAddress])
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Company
+//
+// A cached record of a company fetched from Apollo or another data provider.
+//
+// Design decisions:
+//   - domain is the canonical unique key (normalized: no www, lowercase).
+//     This is how the extension identifies companies (by URL domain).
+//   - All provider-specific raw responses are stored in rawProviderData (JSONB)
+//     so we NEVER lose any information Apollo returns, even if we don't have
+//     a column for it yet.
+//   - cachedAt + cacheTtlDays drives the three-layer cache invalidation logic
+//     described in the SRS §15.
+//   - searchCount tracks how many times this company has been looked up.
+//     At scale, popular companies can be refreshed more aggressively.
+//   - techStack, keywords, investors are stored as String[] (PostgreSQL arrays)
+//     for efficient containment queries (e.g., "companies using React").
+// ─────────────────────────────────────────────────────────────────────────────
+model Company {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Identity
+  name             String  @db.VarChar(500)
+  domain           String  @unique @db.VarChar(255) // normalized: "stripe.com"
+  normalizedDomain String  @db.VarChar(255) @map("normalized_domain")
+  description      String? @db.Text
+  logoUrl          String? @db.VarChar(2048) @map("logo_url")
+
+  // Classification
+  industry     String? @db.VarChar(200)
+  subIndustry  String? @db.VarChar(200) @map("sub_industry")
+  type         String? @db.VarChar(50) // 'private' | 'public' | 'government' | 'nonprofit'
+  sic_code     String? @db.VarChar(10)
+  naics_code   String? @db.VarChar(10)
+  keywords     String[] // array of industry tags for filtering
+  techStack    String[] @map("tech_stack") // e.g. ["react", "kubernetes", "aws"]
+
+  // Size
+  employeeCount Int?    @map("employee_count")
+  employeeRange String? @db.VarChar(50) @map("employee_range") // e.g. "1001-5000"
+  revenue       BigInt? // annual revenue in USD
+  revenueRange  String? @db.VarChar(50) @map("revenue_range")
+
+  // Founding
+  foundedYear Int? @map("founded_year")
+
+  // Headquarters
+  hqCity    String? @db.VarChar(200) @map("hq_city")
+  hqState   String? @db.VarChar(200) @map("hq_state")
+  hqCountry String? @db.VarChar(100) @map("hq_country")
+  hqLat     Decimal? @db.Decimal(9, 6) @map("hq_lat")
+  hqLng     Decimal? @db.Decimal(9, 6) @map("hq_lng")
+
+  // URLs
+  websiteUrl    String? @db.VarChar(2048) @map("website_url")
+  linkedinUrl   String? @db.VarChar(2048) @map("linkedin_url")
+  twitterHandle String? @db.VarChar(255) @map("twitter_handle")
+  crunchbaseUrl String? @db.VarChar(2048) @map("crunchbase_url")
+  githubUrl     String? @db.VarChar(2048) @map("github_url")
+
+  // Funding
+  fundingStage    String?   @db.VarChar(100) @map("funding_stage")
+  totalFunding    BigInt?   @map("total_funding") // USD
+  lastFundingDate DateTime? @db.Date @map("last_funding_date")
+  lastFundingRound String?  @db.VarChar(100) @map("last_funding_round")
+  investors       String[]  // array of investor names
+  ipoStatus       String?   @db.VarChar(50) @map("ipo_status")
+  stockSymbol     String?   @db.VarChar(20) @map("stock_symbol")
+
+  // Provider metadata
+  provider          DataProvider @default(APOLLO)
+  providerCompanyId String?      @db.VarChar(255) @map("provider_company_id")
+  rawProviderData   Json?        @map("raw_provider_data")
+  // ^^ Complete Apollo/provider response — NEVER discard provider data.
+  //    This JSONB field holds the full API payload. Even fields we don't
+  //    have columns for yet are preserved for future use.
+
+  // Cache control — drives SRS §15 three-layer cache strategy
+  cachedAt      DateTime? @map("cached_at")       // when Apollo was last called
+  cacheTtlDays  Int       @default(7) @map("cache_ttl_days") // fresh for 7 days
+
+  // Analytics
+  searchCount     Int     @default(0) @map("search_count") // popularity tracking
+  isVerified      Boolean @default(false) @map("is_verified")
+  dataQualityScore Decimal? @db.Decimal(3, 2) @map("data_quality_score") // 0.00-1.00
+
+  // Timestamps
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  // Relations
+  contacts Contact[]
+  favorites Favorite[]
+
+  // Indexes — every WHERE clause in the application has an index here
+  @@index([domain])           // primary lookup path
+  @@index([normalizedDomain]) // normalized lookup
+  @@index([industry])         // industry filter
+  @@index([hqCountry])        // country filter
+  @@index([cachedAt])         // stale cache scanner
+  @@index([searchCount])      // popularity sorting
+  @@index([deletedAt])        // exclude soft-deleted
+  @@index([provider, providerCompanyId]) // dedup by provider ID
+  @@map("companies")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Contact
+//
+// A cached professional contact record at a company.
+// Every field that Apollo returns MUST be stored here — never discard data.
+//
+// Design decisions:
+//   - companyId is the foreign key. We store currentCompanyName (denormalized)
+//     alongside it for fast display without a JOIN on every contact card render.
+//   - Email and phone are stored in multiple slots (primary, work, personal)
+//     because Apollo often returns more than one email per person.
+//   - emailVerified + emailVerificationScore enables displaying a verified
+//     badge and filtering to "has verified email" — a critical UX feature.
+//   - Phone numbers are stored in E.164 format (+14155552671) for consistency.
+//   - seniority is the normalized enum; title is the raw string from Apollo.
+//   - skills, languages, techStack are String[] arrays for filtering.
+//   - rawProviderData (JSONB) stores the complete Apollo person object.
+//   - cacheTtlDays defaults to 30 (contacts change ~5% per month).
+// ─────────────────────────────────────────────────────────────────────────────
+model Contact {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Company association
+  companyId          String  @db.Uuid @map("company_id")
+  currentCompanyName String? @db.VarChar(500) @map("current_company_name")
+  // ^ Denormalized for fast rendering — avoids JOIN on every sidebar render
+
+  // Name
+  firstName String? @db.VarChar(255) @map("first_name")
+  lastName  String? @db.VarChar(255) @map("last_name")
+  fullName  String? @db.VarChar(500) @map("full_name")
+
+  // Current position
+  title              String?          @db.VarChar(500)
+  headline           String?          @db.Text // LinkedIn headline
+  department         String?          @db.VarChar(200)
+  departmentCategory String?          @db.VarChar(100) @map("department_category")
+  // ^ Normalized category: 'engineering', 'sales', 'marketing', 'product', etc.
+  seniority          Seniority?       // classified from title
+  employmentStatus   EmploymentStatus @default(UNKNOWN) @map("employment_status")
+  startDate          DateTime?        @db.Date @map("start_date")
+  endDate            DateTime?        @db.Date @map("end_date")
+  yearsAtCompany     Decimal?         @db.Decimal(4, 1) @map("years_at_company")
+  totalYearsExp      Int?             @map("total_years_experience")
+
+  // Contact information (multiple email/phone slots — Apollo returns several)
+  emailPrimary             String?  @db.VarChar(500) @map("email_primary")
+  emailWork                String?  @db.VarChar(500) @map("email_work")
+  emailPersonal            String?  @db.VarChar(500) @map("email_personal")
+  emailVerified            Boolean  @default(false) @map("email_verified")
+  emailVerifiedAt          DateTime? @map("email_verified_at")
+  emailVerificationScore   Decimal? @db.Decimal(4, 3) @map("email_verification_score")
+  // ^ 0.000–1.000 score from provider (1.0 = confirmed deliverable)
+
+  phonePrimary String? @db.VarChar(50) @map("phone_primary")    // E.164 format
+  phoneDirect  String? @db.VarChar(50) @map("phone_direct")
+  phoneMobile  String? @db.VarChar(50) @map("phone_mobile")
+  phoneHq      String? @db.VarChar(50) @map("phone_hq")
+
+  // Social profiles
+  linkedinUrl    String? @db.VarChar(2048) @map("linkedin_url")
+  linkedinId     String? @db.VarChar(255) @map("linkedin_id")
+  githubUsername String? @db.VarChar(255) @map("github_username")
+  twitterHandle  String? @db.VarChar(255) @map("twitter_handle")
+  websiteUrl     String? @db.VarChar(2048) @map("website_url")
+
+  // Location
+  city        String?  @db.VarChar(200)
+  state       String?  @db.VarChar(200)
+  country     String?  @db.VarChar(100)
+  countryCode String?  @db.Char(2) @map("country_code") // ISO 3166-1 alpha-2
+  latitude    Decimal? @db.Decimal(9, 6)
+  longitude   Decimal? @db.Decimal(9, 6)
+  timezone    String?  @db.VarChar(100)
+  isRemote    Boolean? @map("is_remote")
+
+  // Profile content
+  photoUrl  String?  @db.VarChar(2048) @map("photo_url")
+  bio       String?  @db.Text
+  languages String[] // ISO language codes, e.g. ["en", "hi", "fr"]
+  skills    String[] // free-text skill tags, e.g. ["react", "machine learning"]
+
+  // Past company names (denormalized top 3 for fast display without JOIN)
+  notablePastCompanies String[] @map("notable_past_companies")
+
+  // Provider metadata
+  provider          DataProvider @default(APOLLO)
+  providerContactId String?      @db.VarChar(255) @map("provider_contact_id")
+  rawProviderData   Json?        @map("raw_provider_data")
+  // ^^ Full Apollo person object — never discard any Apollo field
+  isVerified        Boolean      @default(false) @map("is_verified")
+  confidenceScore   Decimal?     @db.Decimal(3, 2) @map("confidence_score")
+
+  // Cache control
+  cachedAt     DateTime? @map("cached_at")
+  cacheTtlDays Int       @default(30) @map("cache_ttl_days") // 30 days (people change jobs slowly)
+
+  // Timestamps
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  // Relations
+  company   Company    @relation(fields: [companyId], references: [id])
+  favorites Favorite[]
+
+  // Indexes
+  @@index([companyId])                            // primary: all contacts for a company
+  @@index([companyId, departmentCategory])        // filter by dept within company
+  @@index([companyId, seniority])                 // filter by seniority within company
+  @@index([companyId, departmentCategory, seniority]) // compound filter (most common query)
+  @@index([countryCode])                          // location filter
+  @@index([emailVerified])                        // "has verified email" filter
+  @@index([employmentStatus])                     // active vs departed filter
+  @@index([cachedAt])                             // stale cache scanner
+  @@unique([provider, providerContactId])        // upsert key — dedup by provider ID
+  @@index([deletedAt])                            // exclude soft-deleted
+  @@map("contacts")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Favorite
+//
+// Records that a specific user has saved a specific contact.
+// This is the personal CRM layer of PeopleScope.
+//
+// Design decisions:
+//   - The unique constraint on (userId, contactId) prevents duplicate favorites
+//     and makes the "toggle favorite" operation an upsert.
+//   - notes is a free-text field for the user's personal context about this contact.
+//   - tags is a String[] for user-defined labels (e.g. ["warm-lead", "recruiter"]).
+//   - companyId is stored directly (denormalized) for fast "favorites grouped by
+//     company" queries without a JOIN through contacts.
+// ─────────────────────────────────────────────────────────────────────────────
+model Favorite {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Relationships
+  userId    String @db.Uuid @map("user_id")
+  contactId String @db.Uuid @map("contact_id")
+  companyId String @db.Uuid @map("company_id")
+  // ^ Denormalized from contact.companyId for fast group-by-company queries
+
+  // User annotations
+  notes String? @db.Text
+  tags  String[] // user-defined labels
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id])
+  company Company @relation(fields: [companyId], references: [id])
+
+  // Unique constraint: a user can only favorite a contact once
+  @@unique([userId, contactId])
+
+  // Indexes
+  @@index([userId])            // "all favorites for this user"
+  @@index([userId, companyId]) // "favorites grouped by company for this user"
+  @@index([contactId])         // "who has favorited this contact?"
+  @@map("favorites")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: UserPreference
+//
+// Per-user settings for the Chrome Extension experience.
+// One-to-one with User (each user has exactly one preference record).
+//
+// Design decisions:
+//   - Separate table (not columns on User) because preferences are rarely
+//     read together with user auth data. This keeps the users table lean.
+//   - One-to-one enforced by @id on userId (primary key = foreign key).
+//   - defaultDepartments, defaultSeniorities, defaultCountries are String[]
+//     arrays — the user's persistent filter defaults so they don't re-filter
+//     every time the sidebar opens.
+//   - keyboardShortcut stored as string (e.g. "Ctrl+Shift+P") for flexibility.
+//   - All booleans default to sensible values that work for a new user.
+//   - sidebarWidth has a min/max enforced at the application layer (320–520px).
+// ─────────────────────────────────────────────────────────────────────────────
+model UserPreference {
+  // One-to-one: userId IS the primary key
+  userId String @id @db.Uuid @map("user_id")
+
+  // Appearance
+  theme           Theme          @default(SYSTEM)
+  sidebarPosition SidebarPosition @default(RIGHT) @map("sidebar_position")
+  sidebarWidth    Int            @default(380) @map("sidebar_width") // pixels: 320–520
+  defaultPanel    String         @default("contacts") @db.VarChar(50) @map("default_panel")
+  // ^ which tab opens first: "company" | "contacts" | "ai"
+
+  // Behaviour
+  autoDetect        Boolean @default(true) @map("auto_detect")
+  keyboardShortcut  String? @db.VarChar(50) @map("keyboard_shortcut") // e.g. "Ctrl+Shift+P"
+
+  // Default contact filters (persist across sidebar sessions)
+  defaultDepartments  String[] @map("default_departments")  // e.g. ["engineering", "product"]
+  defaultSeniorities  String[] @map("default_seniorities")  // e.g. ["c_suite", "vp"]
+  defaultCountries    String[] @map("default_countries")    // ISO codes e.g. ["IN", "US"]
+  defaultSort         String   @default("relevance") @db.VarChar(50) @map("default_sort")
+
+  // Notification preferences
+  notifyContactUpdate Boolean @default(true) @map("notify_contact_update")
+  notifyCompanyUpdate Boolean @default(true) @map("notify_company_update")
+  notifyBrowser       Boolean @default(false) @map("notify_browser")
+  emailDigestFreq     String  @default("never") @db.VarChar(20) @map("email_digest_freq")
+  // ^ "never" | "daily" | "weekly"
+
+  // Privacy
+  analyticsOptOut    Boolean @default(false) @map("analytics_opt_out")
+  searchHistoryTrack Boolean @default(true) @map("search_history_track")
+
+  // Timestamps
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relation back to User
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS FOR PAYMENT SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  UNPAID
+  INCOMPLETE
+  PAUSED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentType {
+  SUBSCRIPTION
+  ONE_TIME
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum InvoiceStatus {
+  PAID
+  UNPAID
+  VOID
+  OPEN
+}
+
+enum WebhookStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Plan
+// ─────────────────────────────────────────────────────────────────────────────
+model Plan {
+  id              String         @id @default(uuid()) @db.Uuid
+  name            String         @db.VarChar(255)
+  slug            String         @unique @db.VarChar(255)
+  priceMonthly    Decimal        @db.Decimal(10, 2) @map("price_monthly")
+  priceYearly     Decimal        @db.Decimal(10, 2) @map("price_yearly")
+  billingInterval String         @db.VarChar(50) @map("billing_interval") // e.g. "MONTHLY" | "YEARLY" | "ONE_TIME"
+  trialDays       Int            @default(0) @map("trial_days")
+  maxContacts     Int            @map("max_contacts")
+  maxAiRequests   Int            @map("max_ai_requests")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  features        PlanFeature[]
+  subscriptions   Subscription[]
+
+  @@map("plans")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: PlanFeature
+// ─────────────────────────────────────────────────────────────────────────────
+model PlanFeature {
+  id        String   @id @default(uuid()) @db.Uuid
+  planId    String   @db.Uuid @map("plan_id")
+  key       String   @db.VarChar(100)
+  value     String   @db.VarChar(255)
+  label     String   @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  plan      Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, key])
+  @@map("plan_features")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Subscription
+// ─────────────────────────────────────────────────────────────────────────────
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @db.Uuid @map("user_id")
+  planId                 String             @db.Uuid @map("plan_id")
+  status                 SubscriptionStatus @default(INCOMPLETE)
+  providerSubscriptionId String?            @unique @db.VarChar(255) @map("provider_subscription_id")
+  currentPeriodStart     DateTime           @map("current_period_start")
+  currentPeriodEnd       DateTime           @map("current_period_end")
+  cancelAtPeriodEnd      Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt             DateTime?          @map("canceled_at")
+  trialStart             DateTime?          @map("trial_start")
+  trialEnd               DateTime?          @map("trial_end")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+  deletedAt              DateTime?          @map("deleted_at")
+
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                   Plan               @relation(fields: [planId], references: [id])
+  usageRecords           UsageRecord[]
+  couponRedemptions      CouponRedemption[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Payment
+// ─────────────────────────────────────────────────────────────────────────────
+model Payment {
+  id                      String        @id @default(uuid()) @db.Uuid
+  userId                  String        @db.Uuid @map("user_id")
+  amount                  Decimal       @db.Decimal(10, 2)
+  currency                String        @db.VarChar(10)
+  status                  PaymentStatus @default(PENDING)
+  type                    PaymentType   @map("type")
+  providerPaymentIntentId String?       @unique @db.VarChar(255) @map("provider_payment_intent_id")
+  providerChargeId        String?       @db.VarChar(255) @map("provider_charge_id")
+  invoiceUrl              String?       @db.VarChar(2048) @map("invoice_url")
+  paidAt                  DateTime?     @map("paid_at")
+  refundedAmount          Decimal?      @db.Decimal(10, 2) @map("refunded_amount")
+  createdAt               DateTime      @default(now()) @map("created_at")
+  updatedAt               DateTime      @updatedAt @map("updated_at")
+
+  user                    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Coupon
+// ─────────────────────────────────────────────────────────────────────────────
+model Coupon {
+  id             String         @id @default(uuid()) @db.Uuid
+  code           String         @unique @db.VarChar(100)
+  discountType   DiscountType   @map("discount_type")
+  discountValue  Decimal        @db.Decimal(10, 2) @map("discount_value")
+  expiresAt      DateTime?      @map("expires_at")
+  maxRedemptions Int?           @map("max_redemptions")
+  timesRedeemed  Int            @default(0) @map("times_redeemed")
+  isActive       Boolean        @default(true) @map("is_active")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  redemptions    CouponRedemption[]
+
+  @@map("coupons")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: CouponRedemption
+// ─────────────────────────────────────────────────────────────────────────────
+model CouponRedemption {
+  id             String        @id @default(uuid()) @db.Uuid
+  couponId       String        @db.Uuid @map("coupon_id")
+  userId         String        @db.Uuid @map("user_id")
+  subscriptionId String?       @db.Uuid @map("subscription_id")
+  redeemedAt     DateTime      @default(now()) @map("redeemed_at")
+
+  coupon         Coupon        @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, couponId])
+  @@map("coupon_redemptions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: UsageRecord
+// ─────────────────────────────────────────────────────────────────────────────
+model UsageRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  subscriptionId String   @db.Uuid @map("subscription_id")
+  featureKey     String   @db.VarChar(100) @map("feature_key")
+  used           Int      @default(0)
+  limit          Int
+  periodStart    DateTime @map("period_start")
+  periodEnd      DateTime @map("period_end")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, featureKey, periodStart])
+  @@map("usage_records")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: UsageEvent
+// ─────────────────────────────────────────────────────────────────────────────
+model UsageEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid @map("user_id")
+  featureKey String   @db.VarChar(100) @map("feature_key")
+  quantity   Int      @default(1)
+  metadata   Json?
+  timestamp  DateTime @default(now())
+
+  @@index([userId])
+  @@map("usage_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: Invoice
+// ─────────────────────────────────────────────────────────────────────────────
+model Invoice {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid @map("user_id")
+  subscriptionId    String?       @db.Uuid @map("subscription_id")
+  providerInvoiceId String        @unique @db.VarChar(255) @map("provider_invoice_id")
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @db.VarChar(10)
+  status            InvoiceStatus @default(OPEN)
+  pdfUrl            String?       @db.VarChar(2048) @map("pdf_url")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("invoices")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: WebhookEvent
+// ─────────────────────────────────────────────────────────────────────────────
+model WebhookEvent {
+  id           String        @id @db.VarChar(255) // provider event ID (e.g. evt_xxx or webhook payment id)
+  provider     String        @default("RAZORPAY") @db.VarChar(50)
+  status       WebhookStatus @default(PENDING)
+  errorMessage String?       @db.Text @map("error_message")
+  receivedAt   DateTime      @default(now()) @map("received_at")
+  processedAt  DateTime?     @map("processed_at")
+
+  @@map("webhook_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: AuditLog
+// ─────────────────────────────────────────────────────────────────────────────
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid @map("user_id")
+  action    String   @db.VarChar(255)
+  details   Json
+  ipAddress String?  @db.VarChar(45) @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL: SupportQuery
+// ─────────────────────────────────────────────────────────────────────────────
+model SupportQuery {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid @map("user_id")
+  email     String   @db.VarChar(320)
+  subject   String   @db.VarChar(255)
+  message   String   @db.Text
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("support_queries")
+}
+

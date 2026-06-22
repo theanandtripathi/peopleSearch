@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "PeopleScope — AI Company Contact Finder",
+  "version": "1.0.0",
+  "description": "Instantly find and save key decision maker contacts when visiting any company website or LinkedIn page.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://localhost:4000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidebar.html",
+        "sidebar.js",
+        "sidebar.css",
+        "assets/*"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "action": {
+    "default_title": "PeopleScope"
+  }
+}

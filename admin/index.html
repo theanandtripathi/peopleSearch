@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PeopleScope — Administrative Portal</title>
+  <!-- Google Fonts Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Login Section -->
+  <div id="login-container" class="login-wrapper">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="logo">ScopeAdmin</div>
+        <h1>Administrative Portal</h1>
+        <p>Sign in with your admin credentials to access database and support tools.</p>
+      </div>
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input type="email" id="login-email" required placeholder="admin@peoplescope.com">
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" required placeholder="••••••••">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Dashboard Layout -->
+  <div id="app-container" class="app-layout hidden">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="logo-text">Scope<span>Admin</span></div>
+      </div>
+      <nav class="sidebar-menu">
+        <button class="nav-item active" data-tab="dashboard">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          Dashboard
+        </button>
+        <button class="nav-item" data-tab="users">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v-2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          Users List
+        </button>
+        <button class="nav-item" data-tab="subscriptions">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+          Payments List
+        </button>
+        <button class="nav-item" data-tab="plans">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          Manage Plans
+        </button>
+        <button class="nav-item" data-tab="coupons">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>
+          Manage Coupons
+        </button>
+        <button class="nav-item" data-tab="support">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          Support Tickets
+          <span id="support-badge" class="badge badge-danger hidden">0</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="admin-profile">
+          <div class="admin-avatar">A</div>
+          <div class="admin-info">
+            <h4 id="admin-name">Administrator</h4>
+            <p id="admin-email">admin@peoplescope.com</p>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn btn-outline btn-block">Log Out</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <header class="content-header">
+        <h1 id="page-title">Dashboard Overview</h1>
+        <div class="header-actions">
+          <button id="refresh-btn" class="btn btn-outline">
+            <svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
+            Refresh Data
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB: Dashboard -->
+      <section id="tab-dashboard" class="tab-panel">
+        <!-- Stats Cards Grid -->
+        <div class="stats-grid">
+          <div class="stats-card">
+            <div class="stats-card-icon bg-cyan">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v-2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            </div>
+            <div class="stats-card-data">
+              <p class="stats-label">Total Accounts</p>
+              <h2 id="stat-total-users" class="stats-value">0</h2>
+            </div>
+          </div>
+          <div class="stats-card">
+            <div class="stats-card-icon bg-emerald">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+            </div>
+            <div class="stats-card-data">
+              <p class="stats-label">Total Payment Volume</p>
+              <h2 id="stat-total-sales" class="stats-value">₹0</h2>
+            </div>
+          </div>
+          <div class="stats-card">
+            <div class="stats-card-icon bg-violet">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            </div>
+            <div class="stats-card-data">
+              <p class="stats-label">Active Premium Users</p>
+              <h2 id="stat-premium-users" class="stats-value">0</h2>
+            </div>
+          </div>
+          <div class="stats-card">
+            <div class="stats-card-icon bg-amber">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+            <div class="stats-card-data">
+              <p class="stats-label">Pending Support Queries</p>
+              <h2 id="stat-pending-support" class="stats-value">0</h2>
+            </div>
+          </div>
+        </div>
+
+        <!-- Plan Breakdown & Recent Payments -->
+        <div class="dashboard-details">
+          <div class="glass-panel breakdown-panel">
+            <h3>Plan Distributions</h3>
+            <div class="breakdown-list">
+              <div class="breakdown-item">
+                <span class="breakdown-name">Enterprise</span>
+                <span id="dist-enterprise" class="breakdown-val">0</span>
+              </div>
+              <div class="breakdown-item">
+                <span class="breakdown-name">Team</span>
+                <span id="dist-team" class="breakdown-val">0</span>
+              </div>
+              <div class="breakdown-item">
+                <span class="breakdown-name">Pro</span>
+                <span id="dist-pro" class="breakdown-val">0</span>
+              </div>
+              <div class="breakdown-item">
+                <span class="breakdown-name">Free</span>
+                <span id="dist-free" class="breakdown-val">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-panel recent-payments-panel">
+            <h3>Recent Sales & Transactions</h3>
+            <div class="table-container scrollable">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer Name</th>
+                    <th>Email</th>
+                    <th>Amount</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-payments-tbody">
+                  <tr>
+                    <td colspan="6" class="text-center text-muted">No recent transactions.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: Users -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="glass-panel filter-row">
+          <div class="filter-group">
+            <input type="text" id="user-search-input" placeholder="Search by name or email...">
+          </div>
+          <div class="filter-group">
+            <select id="user-plan-filter">
+              <option value="">All Plan Tiers</option>
+              <option value="FREE">Free</option>
+              <option value="PRO">Pro</option>
+              <option value="TEAM">Team</option>
+              <option value="ENTERPRISE">Enterprise</option>
+            </select>
+          </div>
+          <button id="user-search-btn" class="btn btn-primary">Search</button>
+        </div>
+
+        <div class="glass-panel table-panel">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>User Details</th>
+                  <th>Role</th>
+                  <th>Current Plan</th>
+                  <th>Credits Left</th>
+                  <th>Last Device IP</th>
+                  <th>Last Active At</th>
+                  <th>Status</th>
+                  <th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody">
+                <tr>
+                  <td colspan="8" class="text-center text-muted">Loading users list...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: Subscriptions -->
+      <section id="tab-subscriptions" class="tab-panel hidden">
+        <div class="glass-panel table-panel">
+          <div class="panel-header">
+            <h3>Premium Subscriptions & Payment Transactions</h3>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Transaction ID</th>
+                  <th>Customer Name</th>
+                  <th>Customer Email</th>
+                  <th>Amount Paid</th>
+                  <th>Billing Tier</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody id="payments-tbody">
+                <tr>
+                  <td colspan="7" class="text-center text-muted">Loading payment logs...</td>
+                </tr>
+              </tbody>
+            </table>
+        </div>
+      </section>
+
+      <!-- TAB: Plans -->
+      <section id="tab-plans" class="tab-panel hidden">
+        <div class="glass-panel filter-row" style="margin-bottom: 20px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+            <h3 style="margin: 0; font-family: 'Outfit', sans-serif;">Subscription Plans Configuration</h3>
+            <button id="add-plan-btn" class="btn btn-primary">Create New Plan</button>
+          </div>
+        </div>
+        <div class="glass-panel table-panel">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Plan Name</th>
+                  <th>Slug</th>
+                  <th>Monthly Price</th>
+                  <th>Yearly Price</th>
+                  <th>Billing Interval</th>
+                  <th>Max Contacts</th>
+                  <th>Max AI Requests</th>
+                  <th>Trial Period</th>
+                  <th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="plans-tbody">
+                <tr>
+                  <td colspan="9" class="text-center text-muted">Loading subscription plans...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: Coupons -->
+      <section id="tab-coupons" class="tab-panel hidden">
+        <div class="glass-panel filter-row" style="margin-bottom: 20px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+            <h3 style="margin: 0; font-family: 'Outfit', sans-serif;">Coupon & Discount Codes</h3>
+            <button id="add-coupon-btn" class="btn btn-primary">Create New Coupon</button>
+          </div>
+        </div>
+        <div class="glass-panel table-panel">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Coupon Code</th>
+                  <th>Discount Type</th>
+                  <th>Discount Value</th>
+                  <th>Expires At</th>
+                  <th>Max Redemptions</th>
+                  <th>Times Redeemed</th>
+                  <th>Status</th>
+                  <th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="coupons-tbody">
+                <tr>
+                  <td colspan="8" class="text-center text-muted">Loading coupon codes...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: Support Queries -->
+      <section id="tab-support" class="tab-panel hidden">
+        <div class="glass-panel filter-row">
+          <div class="filter-group">
+            <select id="support-status-filter">
+              <option value="false">Unresolved Queries</option>
+              <option value="true">Resolved Queries</option>
+              <option value="all">All Queries</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="queries-container" id="queries-list">
+          <div class="text-center text-muted py-5">Loading support requests...</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- User Editing Modal -->
+  <div id="edit-user-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit User Configuration</h3>
+        <button class="modal-close" id="close-modal-btn">×</button>
+      </div>
+      <form id="edit-user-form">
+        <input type="hidden" id="edit-user-id">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="edit-user-name" required>
+        </div>
+        <div class="form-group">
+          <label>User Role</label>
+          <select id="edit-user-role">
+            <option value="USER">User (Standard)</option>
+            <option value="ADMIN">Admin (Administrative Access)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Subscription Tier</label>
+          <select id="edit-user-plan">
+            <option value="FREE">Free</option>
+            <option value="PRO">Pro</option>
+            <option value="TEAM">Team</option>
+            <option value="ENTERPRISE">Enterprise</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Remaining Credits (Lookup Tokens)</label>
+          <input type="number" id="edit-user-tokens" min="0" required>
+        </div>
+        <div class="form-group">
+          <label>Account Status</label>
+          <select id="edit-user-status">
+            <option value="true">Active</option>
+            <option value="false">Suspended / Deactivated</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" id="cancel-modal-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Configuration</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Plan Editing/Creation Modal -->
+  <div id="plan-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="plan-modal-title">Create New Plan</h3>
+        <button class="modal-close" id="close-plan-modal-btn">×</button>
+      </div>
+      <form id="plan-form">
+        <input type="hidden" id="plan-id">
+        <div class="form-group">
+          <label>Plan Name</label>
+          <input type="text" id="plan-name" placeholder="e.g. Pro Plan" required>
+        </div>
+        <div class="form-group" id="plan-slug-group">
+          <label>Slug (Unique Identifier)</label>
+          <input type="text" id="plan-slug" placeholder="e.g. pro" required>
+        </div>
+        <div class="form-group">
+          <label>Price Monthly (INR)</label>
+          <input type="number" id="plan-price-monthly" min="0" step="0.01" required>
+        </div>
+        <div class="form-group">
+          <label>Price Yearly (INR)</label>
+          <input type="number" id="plan-price-yearly" min="0" step="0.01" required>
+        </div>
+        <div class="form-group">
+          <label>Billing Interval</label>
+          <select id="plan-interval">
+            <option value="MONTHLY">Monthly</option>
+            <option value="YEARLY">Yearly</option>
+            <option value="ONE_TIME">One Time</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Max Contacts (Monthly Lookups)</label>
+          <input type="number" id="plan-max-contacts" min="0" required>
+        </div>
+        <div class="form-group">
+          <label>Max AI Requests (Monthly)</label>
+          <input type="number" id="plan-max-ai" min="0" required>
+        </div>
+        <div class="form-group">
+          <label>Trial Period (Days)</label>
+          <input type="number" id="plan-trial" min="0" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" id="cancel-plan-modal-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Plan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Coupon Editing/Creation Modal -->
+  <div id="coupon-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="coupon-modal-title">Create New Coupon</h3>
+        <button class="modal-close" id="close-coupon-modal-btn">×</button>
+      </div>
+      <form id="coupon-form">
+        <input type="hidden" id="coupon-id">
+        <div class="form-group" id="coupon-code-group">
+          <label>Coupon Code</label>
+          <input type="text" id="coupon-code" placeholder="e.g. SAVE50" required>
+        </div>
+        <div class="form-group">
+          <label>Discount Type</label>
+          <select id="coupon-discount-type">
+            <option value="PERCENTAGE">Percentage (%)</option>
+            <option value="FIXED_AMOUNT">Fixed Amount (INR)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Discount Value</label>
+          <input type="number" id="coupon-discount-value" min="0" step="0.01" required>
+        </div>
+        <div class="form-group">
+          <label>Max Redemptions (Optional, blank for unlimited)</label>
+          <input type="number" id="coupon-max-redemptions" min="1">
+        </div>
+        <div class="form-group">
+          <label>Expiration Date (Optional)</label>
+          <input type="datetime-local" id="coupon-expires">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="coupon-status">
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" id="cancel-coupon-modal-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Coupon</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Script Implementation -->
+  <script src="app.js"></script>
+</body>
+</html>

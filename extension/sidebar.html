@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PeopleScope Sidebar</title>
+  <link rel="stylesheet" href="sidebar.css">
+</head>
+<body>
+  <!-- ── LOADING OVERLAY ────────────────────────────────────────────────── -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <p id="loading-text">Loading...</p>
+  </div>
+
+  <!-- ── AUTHENTICATION VIEWS ────────────────────────────────────────────── -->
+  <!-- Login Panel -->
+  <div id="login-panel" class="auth-panel">
+    <div class="auth-header">
+      <div class="logo-icon" style="margin: 0 auto 12px; width: 42px; height: 42px; font-size: 1.4rem;">P</div>
+      <h2>Welcome Back</h2>
+      <p>Sign in to your PeopleScope account (First 5 contacts are free)</p>
+    </div>
+    <form id="login-form">
+      <div class="form-group">
+        <label for="login-email">Email Address</label>
+        <input type="email" id="login-email" required placeholder="name@company.com">
+      </div>
+      <div class="form-group">
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" required placeholder="••••••••">
+      </div>
+      <button type="submit" class="auth-btn">Sign In</button>
+    </form>
+    <div class="auth-footer">
+      Don't have an account? <a id="go-to-register">Sign Up</a>
+    </div>
+  </div>
+
+  <!-- Register Panel -->
+  <div id="register-panel" class="auth-panel">
+    <div class="auth-header">
+      <div class="logo-icon" style="margin: 0 auto 12px; width: 42px; height: 42px; font-size: 1.4rem;">P</div>
+      <h2>Create Account</h2>
+      <p>Get started with 5 free contact lookups</p>
+    </div>
+    <form id="register-form">
+      <div class="form-group">
+        <label for="register-name">Full Name</label>
+        <input type="text" id="register-name" required placeholder="John Doe">
+      </div>
+      <div class="form-group">
+        <label for="register-email">Email Address</label>
+        <input type="email" id="register-email" required placeholder="name@company.com">
+      </div>
+      <div class="form-group">
+        <label for="register-password">Password</label>
+        <input type="password" id="register-password" required placeholder="Min. 8 characters with numbers">
+      </div>
+      <button type="submit" class="auth-btn">Sign Up</button>
+    </form>
+    <div class="auth-footer">
+      Already have an account? <a id="go-to-login">Sign In</a>
+    </div>
+  </div>
+
+  <!-- ── MAIN APP INTERFACE ─────────────────────────────────────────────── -->
+  <div id="app-view" style="display: flex; flex-direction: column; height: 100%; width: 100%;">
+    <!-- Header -->
+    <header>
+      <div class="logo-container">
+        <div class="logo-icon">P</div>
+        <span class="logo-text">PeopleScope</span>
+      </div>
+      <div class="header-actions">
+        <!-- Favorites button -->
+        <button id="header-favorites-btn" class="icon-btn" title="View Favorites" style="color: var(--text-secondary);">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+        </button>
+        <!-- Upgrade / Manage Subscription button -->
+        <button id="header-upgrade-btn" class="icon-btn" title="Upgrade Plan" style="color: var(--text-secondary);">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z"></path>
+            <path d="M3 20h18"></path>
+          </svg>
+        </button>
+        <!-- Support button -->
+        <button id="header-support-btn" class="icon-btn" title="Get Help / Support" style="color: var(--text-secondary);">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </button>
+        <!-- User Avatar / Sign Out button -->
+        <button id="logout-btn" class="icon-btn" title="Sign Out">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </button>
+        <!-- Close Sidebar Panel -->
+        <button id="close-btn" class="icon-btn" title="Close Panel">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Usage Counter Bar -->
+    <div id="usage-counter-bar" class="usage-counter-bar" style="display: none;">
+      <div class="usage-text">
+        <span class="plan-badge-pill" id="counter-plan-badge">FREE</span>
+        <span id="counter-remaining-text">Remaining: 5/5 lookups</span>
+      </div>
+      <div class="usage-progress-bg">
+        <div id="usage-progress-bar" class="usage-progress-bar" style="width: 100%;"></div>
+      </div>
+    </div>
+
+    <!-- Tabs Bar -->
+    <div class="tabs">
+      <button class="tab active" data-panel="overview-panel">Overview</button>
+      <button class="tab" data-panel="contacts-panel">Contacts</button>
+      <button class="tab" data-panel="favorites-panel">Favorites</button>
+    </div>
+
+    <!-- Panel View Container -->
+    <div class="panel-container">
+      <!-- ── OVERVIEW TAB ── -->
+      <div id="overview-panel" class="panel active">
+        <div id="company-details-view">
+          <div class="company-card">
+            <img id="comp-logo" class="company-logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox%3D'0 0 54 54'%3E%3Crect width%3D'54' height%3D'54' fill%3D'%23263147'%2F%3E%3C%2Fsvg%3E" alt="Company Logo">
+            <div class="company-title-info">
+              <h3 id="comp-name">Loading...</h3>
+              <p id="comp-domain"></p>
+            </div>
+          </div>
+          
+          <p id="comp-description" class="description-text">Loading description...</p>
+          
+          <div class="meta-grid">
+            <div class="meta-item">
+              <div class="meta-label">Employees</div>
+              <div id="comp-size" class="meta-value">-</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">Headquarters</div>
+              <div id="comp-hq" class="meta-value">-</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">Funding Round</div>
+              <div id="comp-funding" class="meta-value">-</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">Founded Year</div>
+              <div id="comp-founded" class="meta-value">-</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">Founder</div>
+              <div id="comp-founder" class="meta-value">-</div>
+            </div>
+          </div>
+
+          <div style="margin-top: 16px;">
+            <h4 style="font-family: var(--font-title); font-size: 0.85rem; margin-bottom: 8px;">Technology Stack</h4>
+            <div id="comp-tech" class="tag-list">
+              <span class="tag">TypeScript</span>
+              <span class="tag">React</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="company-empty-state" class="empty-state" style="display: none; padding: 40px 10px;">
+          <img src="empty_company.png" alt="No Data" style="width: 120px; height: 120px; margin-bottom: 16px; opacity: 0.85;">
+          <h4>No Intelligence Found</h4>
+          <p>We couldn't fetch corporate intelligence for this domain.</p>
+        </div>
+      </div>
+
+      <!-- ── CONTACTS TAB ── -->
+      <div id="contacts-panel" class="panel">
+        <div class="search-filter-section">
+
+          <!-- Select Seniority and Verified email toggler -->
+          <div class="filter-row">
+            <select id="filter-seniority" class="filter-select">
+              <option value="">All Seniorities</option>
+              <option value="C_SUITE">C-Suite & Founders</option>
+              <option value="VP">VPs & Head of</option>
+              <option value="DIRECTOR">Directors</option>
+              <option value="MANAGER">Managers & Leads</option>
+              <option value="SENIOR">Senior ICs</option>
+              <option value="MID">Mid-Level</option>
+              <option value="ENTRY">Entry-Level</option>
+            </select>
+          </div>
+
+          <div class="filter-toggle-container">
+            <span class="filter-toggle-label">Show Verified Emails Only</span>
+            <label class="switch">
+              <input type="checkbox" id="filter-verified">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Department Category Slider -->
+        <div class="category-filters">
+          <div class="cat-chip active" data-dept="">All Departments</div>
+          <div class="cat-chip" data-dept="engineering">Engineering</div>
+          <div class="cat-chip" data-dept="product">Product</div>
+          <div class="cat-chip" data-dept="sales">Sales</div>
+          <div class="cat-chip" data-dept="marketing">Marketing</div>
+          <div class="cat-chip" data-dept="hr">HR & Talent</div>
+          <div class="cat-chip" data-dept="operations">Operations</div>
+        </div>
+
+        <!-- Action Button to fetch contacts on-demand -->
+        <div class="action-btn-container" style="margin-bottom: 12px;">
+          <button id="show-people-btn" class="show-people-btn">Show 5 People</button>
+        </div>
+
+        <!-- Scrollable contacts listing -->
+        <div id="contacts-list" class="contacts-list">
+          <!-- Contacts populate dynamically -->
+        </div>
+      </div>
+
+      <!-- ── FAVORITES TAB ── -->
+      <div id="favorites-panel" class="panel">
+        <div id="favorites-list" class="contacts-list">
+          <!-- Favorites populate dynamically -->
+        </div>
+      </div>
+
+      <!-- ── LINKEDIN PANEL ── -->
+      <div id="linkedin-profile-panel" class="panel">
+        <div class="contact-card linkedin-enrichment-card">
+          <div class="contact-header">
+            <div id="linkedin-avatar" class="contact-avatar">LI</div>
+            <div class="contact-title-container">
+              <div id="linkedin-name" class="contact-name">Loading Profile...</div>
+              <div id="linkedin-headline" class="contact-role">LinkedIn User</div>
+            </div>
+            <button id="linkedin-star-btn" class="star-btn" title="Favorite Contact" style="display: none;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+              </svg>
+            </button>
+          </div>
+          
+          <div id="linkedin-badges" class="contact-badges" style="margin-top: 8px; display: none;">
+            <!-- populated dynamically -->
+          </div>
+
+          <div id="linkedin-actions" style="margin-top: 20px; text-align: center; display: flex; justify-content: center;">
+            <button id="linkedin-enrich-btn" class="show-people-btn">Get Data for this User</button>
+          </div>
+
+          <div id="linkedin-details" class="contact-details" style="display: none; margin-top: 16px;">
+            <!-- populated dynamically -->
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Persistent Upgrade Banner for Unpaid Users -->
+    <div id="sidebar-upgrade-banner" class="upgrade-banner" style="display: none;">
+      <div class="upgrade-banner-content">
+        <span>Upgrade to Pro for unlimited contacts & AI</span>
+        <button id="banner-upgrade-btn" class="upgrade-banner-btn">Upgrade</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── UPGRADE/PRICING MODAL ─────────────────────────────────────────── -->
+  <div id="upgrade-modal" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Upgrade to Pro</h3>
+        <button id="close-upgrade-btn" class="close-modal-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-subtitle">Unlock unlimited search, detailed contacts, AI drafts & exports.</p>
+        
+        <!-- Pricing Toggle -->
+        <div class="pricing-toggle-container">
+          <span id="monthly-toggle-label" class="toggle-label active">Monthly</span>
+          <label class="switch pricing-switch">
+            <input type="checkbox" id="billing-interval-toggle">
+            <span class="slider"></span>
+          </label>
+          <span id="yearly-toggle-label" class="toggle-label">Yearly (Save 17%)</span>
+        </div>
+
+        <!-- Plan Card -->
+        <div class="plan-card-upgrade">
+          <div class="plan-badge">Best Value</div>
+          <h4 class="plan-title">Pro Tier</h4>
+          <div class="plan-price-display">
+            <span class="price-currency">₹</span>
+            <span id="plan-price-amount" class="price-amount">99</span>
+            <span id="plan-price-period" class="price-period">/month</span>
+          </div>
+          <ul class="plan-features-list" id="plan-features-list">
+            <li>✓ 500 Verified Contact Lookups/mo</li>
+            <li>✓ Unlimited Company Profiles</li>
+            <li>✓ Priority email support</li>
+          </ul>
+        </div>
+
+        <!-- Coupon Section -->
+        <div class="coupon-section">
+          <div class="coupon-input-group">
+            <input type="text" id="coupon-code-input" placeholder="Promo code (e.g. SAVE10)" class="coupon-input">
+            <button id="apply-coupon-btn" class="coupon-btn">Apply</button>
+          </div>
+          <div id="coupon-message" class="coupon-message"></div>
+        </div>
+
+        <!-- Action Button -->
+        <button id="checkout-btn" class="checkout-action-btn">Upgrade Now</button>
+        <p class="secure-checkout-text">🔒 Secure checkout via Razorpay. Cancel anytime.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── SUPPORT/HELP MODAL ───────────────────────────────────────────── -->
+  <div id="support-modal" class="modal-overlay">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3>Submit Support Request</h3>
+        <button id="close-support-btn" class="close-modal-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-subtitle">Got a question or running into an issue? Let us know and we'll get back to you.</p>
+        
+        <form id="support-form">
+          <div class="form-group">
+            <label for="support-subject">Subject</label>
+            <input type="text" id="support-subject" required placeholder="e.g. Credit balance issue, Export error">
+          </div>
+          <div class="form-group">
+            <label for="support-email">Reply Email</label>
+            <input type="email" id="support-email" placeholder="Leave blank to use account email">
+          </div>
+          <div class="form-group">
+            <label for="support-message">Message</label>
+            <textarea id="support-message" required placeholder="Describe your issue or question in detail..." rows="4" style="width: 100%; padding: 10px 12px; background-color: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-family: var(--font-body); font-size: 0.85rem; outline: none; resize: vertical;"></textarea>
+          </div>
+          <button type="submit" class="checkout-action-btn" style="margin-top: 12px;">Submit Request</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="sidebar.js"></script>
+</body>
+</html>
